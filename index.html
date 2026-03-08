@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monkey Banana Clicker</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #8B4513; /* Brown jungle theme */
+            font-family: Arial, sans-serif;
+            color: white;
+        }
+        #background {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            overflow: hidden;
+            z-index: -1;
+        }
+        .rain-item {
+            position: absolute;
+            font-size: 20px;
+            animation: fall linear infinite;
+        }
+        @keyframes fall {
+            0% { top: -10%; transform: rotate(0deg); }
+            100% { top: 110%; transform: rotate(360deg); }
+        }
+        #counter {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            z-index: 10;
+        }
+        #monkey {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 100px;
+            cursor: pointer;
+            transition: transform 0.1s ease;
+            z-index: 5;
+        }
+        #monkey.clicked {
+            transform: translate(-50%, -50%) scale(1.1);
+        }
+        #monkey.glow {
+            text-shadow: 0 0 10px purple, 0 0 20px purple;
+        }
+        #upgrades {
+            position: absolute;
+            right: 10px;
+            top: 100px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 20px;
+            border-radius: 10px;
+            z-index: 10;
+        }
+        #upgrades button {
+            display: block;
+            width: 100%;
+            margin: 10px 0;
+            padding: 10px;
+            background: #FFD700;
+            color: black;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.3s, transform 0.3s;
+        }
+        #upgrades button:hover {
+            background: #FFA500;
+            transform: scale(1.05);
+        }
+        #upgrades button:disabled {
+            background: gray;
+            cursor: not-allowed;
+        }
+        #timer {
+            margin-top: 20px;
+            text-align: center;
+        }
+        #achievements {
+            position: absolute;
+            left: 10px;
+            top: 100px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 20px;
+            border-radius: 10px;
+            z-index: 10;
+            max-width: 200px;
+        }
+        #achievements h2 {
+            margin-top: 0;
+        }
+        .achievement {
+            margin: 5px 0;
+            padding: 5px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 5px;
+        }
+        .achievement.unlocked {
+            background: rgba(0, 255, 0, 0.3);
+        }
+        #characters {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px;
+            border-radius: 10px;
+            z-index: 10;
+        }
+        #characters button {
+            background: #FFD700;
+            color: black;
+            border: none;
+            padding: 5px 10px;
+            margin: 5px;
+            cursor: pointer;
+            border-radius: 5px;
+        }
+        #characters button:disabled {
+            background: gray;
+        }
+    </style>
+</head>
+<body>
+    <div id="background"></div>
+    <div id="counter">
+        <div>Total Bananas: <span id="bananas">0</span></div>
+        <div>Bananas Per Second: <span id="bps">0</span></div>
+        <div>Bananas Per Click: <span id="bpc">1</span></div>
+    </div>
+    <div id="monkey">🐒</div>
+    <div id="upgrades">
+        <h2>Upgrades</h2>
+        <button id="click-upgrade">Click Upgrade (Cost: 50)</button>
+        <button id="bps-upgrade">BPS Upgrade (Cost: 100)</button>
+        <button id="watermelon">Watermelon Power-Up (Cost: 200)</button>
+        <button id="grape">Grape Kool-Aid Boost (Cost: 500)</button>
+        <div id="timer"></div>
+    </div>
+    <div id="achievements">
+        <h2>Achievements</h2>
+        <div id="achievements-list"></div>
+    </div>
+    <div id="characters">
+        <h3>Characters</h3>
+        <button data-char="🐒" disabled>Default Monkey</button>
+        <button data-char="🦍" data-cost="1000">Gorilla (1000)</button>
+        <button data-char="🙈" data-cost="5000">See-No-Evil Monkey (5000)</button>
+        <button data-char="🙉" data-cost="10000">Hear-No-Evil Monkey (10000)</button>
+        <button data-char="🙊" data-cost="20000">Speak-No-Evil Monkey (20000)</button>
+    </div>
+    <script>
+        // Game variables
+        let bananas = 0;
+        let bpc = 1; // Bananas per click
+        let bps = 0; // Bananas per second
+        let clickLevel = 0;
+        let bpsLevel = 0;
+        let watermelonActive = false;
+        let grapeActive = false;
+        let watermelonTimer = 0;
+        let grapeTimer = 0;
+        let currentChar = '🐒';
+        let unlockedChars = ['🐒'];
+
+        // Achievements
+        const achievements = [
+            { id: 'first_click', name: 'First Click', description: 'Click the monkey once', condition: () => bananas >= 1, unlocked: false },
+            { id: 'hundred_bananas', name: 'Banana Hoarder', description: 'Collect 100 bananas', condition: () => bananas >= 100, unlocked: false },
+            { id: 'first_upgrade', name: 'Upgrader', description: 'Buy your first upgrade', condition: () => clickLevel + bpsLevel >= 1, unlocked: false },
+            { id: 'thousand_bananas', name: 'Banana King', description: 'Collect 1000 bananas', condition: () => bananas >= 1000, unlocked: false },
+            { id: 'power_up', name: 'Powered Up', description: 'Activate a power-up', condition: () => watermelonActive || grapeActive, unlocked: false },
+            { id: 'new_char', name: 'Character Collector', description: 'Unlock a new character', condition: () => unlockedChars.length > 1, unlocked: false }
+        ];
+
+        // DOM elements
+        const bananasDisplay = document.getElementById('bananas');
+        const bpsDisplay = document.getElementById('bps');
+        const bpcDisplay = document.getElementById('bpc');
+        const monkey = document.getElementById('monkey');
+        const clickUpgradeBtn = document.getElementById('click-upgrade');
+        const bpsUpgradeBtn = document.getElementById('bps-upgrade');
+        const watermelonBtn = document.getElementById('watermelon');
+        const grapeBtn = document.getElementById('grape');
+        const timerDisplay = document.getElementById('timer');
+        const achievementsList = document.getElementById('achievements-list');
+        const charactersContainer = document.getElementById('characters');
+
+        // Load progress from localStorage
+        function loadProgress() {
+            if (localStorage.getItem('bananas')) {
+                bananas = parseFloat(localStorage.getItem('bananas'));
+                bpc = parseFloat(localStorage.getItem('bpc')) || 1;
+                bps = parseFloat(localStorage.getItem('bps')) || 0;
+                clickLevel = parseInt(localStorage.getItem('clickLevel')) || 0;
+                bpsLevel = parseInt(localStorage.getItem('bpsLevel')) || 0;
+                currentChar = localStorage.getItem('currentChar') || '🐒';
+                unlockedChars = JSON.parse(localStorage.getItem('unlockedChars')) || ['🐒'];
+                achievements.forEach(ach => {
+                    ach.unlocked = localStorage.getItem(`ach_${ach.id}`) === 'true';
+                });
+            }
+            monkey.innerText = currentChar;
+            updateDisplay();
+            updateButtonTexts();
+            updateButtons();
+            renderAchievements();
+            renderCharacters();
+        }
+
+        // Save progress to localStorage
+        function saveProgress() {
+            localStorage.setItem('bananas', bananas);
+            localStorage.setItem('bpc', bpc);
+            localStorage.setItem('bps', bps);
+            localStorage.setItem('clickLevel', clickLevel);
+            localStorage.setItem('bpsLevel', bpsLevel);
+            localStorage.setItem('currentChar', currentChar);
+            localStorage.setItem('unlockedChars', JSON.stringify(unlockedChars));
+            achievements.forEach(ach => {
+                localStorage.setItem(`ach_${ach.id}`, ach.unlocked);
+            });
+        }
+
+        // Update display
+        function updateDisplay() {
+            bananasDisplay.innerText = Math.floor(bananas);
+            bpsDisplay.innerText = bps.toFixed(1);
+            bpcDisplay.innerText = bpc;
+            checkAchievements();
+            updateButtons();
+        }
+
+        // Update button texts with current costs
+        function updateButtonTexts() {
+            clickUpgradeBtn.innerText = `Click Upgrade (Cost: ${50 * (clickLevel + 1)})`;
+            bpsUpgradeBtn.innerText = `BPS Upgrade (Cost: ${100 * (bpsLevel + 1)})`;
+            watermelonBtn.innerText = watermelonActive ? 'Watermelon Active' : 'Watermelon Power-Up (Cost: 200)';
+            grapeBtn.innerText = grapeActive ? 'Grape Active' : 'Grape Kool-Aid Boost (Cost: 500)';
+        }
+
+        // Update button states (enable/disable based on affordability)
+        function updateButtons() {
+            const clickCost = 50 * (clickLevel + 1);
+            const bpsCost = 100 * (bpsLevel + 1);
+            const watermelonCost = 200;
+            const grapeCost = 500;
+
+            clickUpgradeBtn.disabled = bananas < clickCost;
+            bpsUpgradeBtn.disabled = bananas < bpsCost;
+            watermelonBtn.disabled = bananas < watermelonCost || watermelonActive;
+            grapeBtn.disabled = bananas < grapeCost || grapeActive;
+
+            updateButtonTexts();
+        }
+
+        // Monkey click event
+        monkey.addEventListener('click', () => {
+            bananas += bpc;
+            updateDisplay();
+            monkey.classList.add('clicked');
+            setTimeout(() => monkey.classList.remove('clicked'), 200);
+        });
+
+        // Idle production (every 100ms for smoothness)
+        setInterval(() => {
+            let currentBps = bps;
+            if (watermelonActive) currentBps *= 2;
+            if (grapeActive) currentBps *= 5;
+            bananas += currentBps / 10;
+            updateDisplay();
+        }, 100);
+
+        // Click upgrade
+        clickUpgradeBtn.addEventListener('click', () => {
+            const cost = 50 * (clickLevel + 1);
+            if (bananas >= cost) {
+                bananas -= cost;
+                clickLevel++;
+                bpc += 1; // Increase by 1 per level
+                updateDisplay();
+                saveProgress();
+            }
+        });
+
+        // BPS upgrade
+        bpsUpgradeBtn.addEventListener('click', () => {
+            const cost = 100 * (bpsLevel + 1);
+            if (bananas >= cost) {
+                bananas -= cost;
+                bpsLevel++;
+                bps += 0.5; // Increase by 0.5 per level
+                updateDisplay();
+                saveProgress();
+            }
+        });
+
+        // Watermelon power-up
+        watermelonBtn.addEventListener('click', () => {
+            if (bananas >= 200 && !watermelonActive) {
+                bananas -= 200;
+                watermelonActive = true;
+                watermelonTimer = 30;
+                updateDisplay();
+                saveProgress();
+                const interval = setInterval(() => {
+                    watermelonTimer--;
+                    timerDisplay.innerText = `Watermelon: ${watermelonTimer}s\nGrape: ${grapeTimer}s`;
+                    if (watermelonTimer <= 0) {
+                        watermelonActive = false;
+                        clearInterval(interval);
+                        timerDisplay.innerText = `Grape: ${grapeTimer}s`;
+                        updateButtons();
+                    }
+                }, 1000);
+            }
+        });
+
+        // Grape Kool-Aid boost
+        grapeBtn.addEventListener('click', () => {
+            if (bananas >= 500 && !grapeActive) {
+                bananas -= 500;
+                grapeActive = true;
+                grapeTimer = 60;
+                monkey.classList.add('glow');
+                updateDisplay();
+                saveProgress();
+                const interval = setInterval(() => {
+                    grapeTimer--;
+                    timerDisplay.innerText = `Watermelon: ${watermelonTimer}s\nGrape: ${grapeTimer}s`;
+                    if (grapeTimer <= 0) {
+                        grapeActive = false;
+                        monkey.classList.remove('glow');
+                        clearInterval(interval);
+                        timerDisplay.innerText = `Watermelon: ${watermelonTimer}s`;
+                        updateButtons();
+                    }
+                }, 1000);
+            }
+        });
+
+        // Check achievements
+        function checkAchievements() {
+            let updated = false;
+            achievements.forEach(ach => {
+                if (!ach.unlocked && ach.condition()) {
+                    ach.unlocked = true;
+                    updated = true;
+                }
+            });
+            if (updated) {
+                renderAchievements();
+                saveProgress();
+            }
+        }
+
+        // Render achievements
+        function renderAchievements() {
+            achievementsList.innerHTML = '';
+            achievements.forEach(ach => {
+                const div = document.createElement('div');
+                div.classList.add('achievement');
+                if (ach.unlocked) div.classList.add('unlocked');
+                div.innerText = `${ach.name}: ${ach.description}`;
+                achievementsList.appendChild(div);
+            });
+        }
+
+        // Render characters
+        function renderCharacters() {
+            const buttons = charactersContainer.querySelectorAll('button');
+            buttons.forEach(btn => {
+                const char = btn.dataset.char;
+                const cost = parseInt(btn.dataset.cost) || 0;
+                btn.innerText = `${char} ${cost ? `(${cost})` : '(Default)'}`;
+                btn.disabled = unlockedChars.includes(char) ? (currentChar === char) : (bananas < cost);
+                btn.onclick = () => {
+                    if (!unlockedChars.includes(char) && bananas >= cost) {
+                        bananas -= cost;
+                        unlockedChars.push(char);
+                    }
+                    currentChar = char;
+                    monkey.innerText = currentChar;
+                    updateDisplay();
+                    renderCharacters();
+                    saveProgress();
+                };
+            });
+        }
+
+        // Create raining bananas and chickens
+        function createRainItem(type) {
+            const item = document.createElement('div');
+            item.classList.add('rain-item');
+            item.innerText = type === 'banana' ? '🍌' : '🐔';
+            item.style.left = `${Math.random() * 100}%`;
+            item.style.animationDuration = `${Math.random() * 3 + 2}s`;
+            item.style.fontSize = `${Math.random() * 10 + 15}px`;
+            document.getElementById('background').appendChild(item);
+            setTimeout(() => item.remove(), 5000);
+        }
+
+        // Generate raining items
+        setInterval(() => createRainItem('banana'), 300);
+        setInterval(() => createRainItem('chicken'), 600);
+
+        // Auto-save every 30 seconds
+        setInterval(saveProgress, 30000);
+
+        // Initial load
+        loadProgress();
+    </script>
+</body>
+</html>
